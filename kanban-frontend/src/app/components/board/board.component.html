@@ -1,29 +1,161 @@
-<div class="board-wrapper">
-  <div class="board-header">
-    <h1>Tablero de Proyectos</h1>
-  </div>
-
-  <div class="board-columns" cdkDropListGroup>
-    
-    <div class="column" *ngFor="let list of boardLists">
-      <div class="column-header">
-        <h2>{{ list.title }}</h2>
+<div class="board-shell">
+  <!-- Barra superior -->
+  <header class="topbar">
+    <div class="d-flex align-items-center gap-3">
+      <div class="brand-icon">
+        <i class="bi bi-kanban-fill"></i>
       </div>
-
-      <div 
-        class="card-list"
-        [id]="list._id" 
-        cdkDropList
-        [cdkDropListData]="list.cards"
-        (cdkDropListDropped)="drop($event)">
-        
-        <div class="card" *ngFor="let card of list.cards" cdkDrag>
-          <h3>{{ card.title }}</h3>
-          <p>{{ card.description }}</p>
+      <div>
+        <div class="d-flex align-items-center gap-2">
+          <h1 class="board-title">{{ boardTitle }}</h1>
+          <span class="badge-pill-info">{{ getTotalCards() }} tareas</span>
         </div>
-
+        <p class="board-subtitle mb-0">Angular 19 &bull; Node.js / Express &bull; MongoDB Atlas</p>
       </div>
     </div>
 
+    <div class="d-flex align-items-center gap-2">
+      <button class="btn btn-outline-light btn-sm px-3" (click)="loadBoardData()" title="Sincronizar">
+        <i class="bi bi-arrow-clockwise me-1"></i> Actualizar
+      </button>
+      <button class="btn btn-primary-glow btn-sm px-3 fw-semibold" (click)="openCreateModal()" [disabled]="boardLists.length === 0">
+        <i class="bi bi-plus-lg me-1"></i> Nueva Tarjeta
+      </button>
+    </div>
+  </header>
+
+  <!-- Loader inicial -->
+  <div *ngIf="isLoading" class="loading-state">
+    <div class="spinner-border text-info" role="status"></div>
+    <p class="mt-3 text-secondary">Conectando con la API en Render...</p>
+  </div>
+
+  <!-- Columnas Kanban -->
+  <main *ngIf="!isLoading" class="board-columns" cdkDropListGroup>
+    <section class="kanban-column" *ngFor="let list of boardLists; let i = index" [ngClass]="'col-accent-' + (i % 3)">
+      <div class="column-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="status-dot"></span>
+          <h2>{{ list.title }}</h2>
+          <span class="count-badge">{{ list.cards?.length || 0 }}</span>
+        </div>
+        <button class="btn-icon-subtle" (click)="openCreateModal(list._id)" title="Agregar tarjeta aquí">
+          <i class="bi bi-plus-lg"></i>
+        </button>
+      </div>
+
+      <div
+        class="card-list"
+        [id]="list._id"
+        cdkDropList
+        [cdkDropListData]="list.cards"
+        (cdkDropListDropped)="drop($event)">
+
+        <article class="task-card" *ngFor="let card of list.cards" cdkDrag>
+          <div class="card-top">
+            <div class="d-flex align-items-start gap-2">
+              <i class="bi bi-grip-vertical drag-handle"></i>
+              <h3 class="task-title">{{ card.title }}</h3>
+            </div>
+            <div class="card-actions">
+              <button class="action-btn edit" (click)="openEditModal(card)" title="Editar tarjeta">
+                <i class="bi bi-pencil-square"></i>
+              </button>
+              <button class="action-btn delete" (click)="openDeleteModal(card, list)" title="Eliminar tarjeta">
+                <i class="bi bi-trash3"></i>
+              </button>
+            </div>
+          </div>
+
+          <p class="task-desc" *ngIf="card.description">{{ card.description }}</p>
+
+          <div class="card-footer-meta">
+            <span class="meta-tag"><i class="bi bi-check2-circle me-1"></i>Task</span>
+            <span class="meta-date" *ngIf="card.updatedAt">{{ card.updatedAt | date:'dd MMM' }}</span>
+          </div>
+        </article>
+
+        <div *ngIf="!list.cards || list.cards.length === 0" class="empty-dropzone">
+          Arrastra una tarjeta aquí o crea una nueva
+        </div>
+      </div>
+
+      <button class="btn-add-footer" (click)="openCreateModal(list._id)">
+        <i class="bi bi-plus-circle me-1"></i> Añadir tarjeta
+      </button>
+    </section>
+  </main>
+</div>
+
+<!-- Modal Crear / Editar Tarjeta -->
+<div class="modal-backdrop-custom" *ngIf="isModalOpen" (click)="closeModal()">
+  <div class="modal-card" (click)="$event.stopPropagation()">
+    <div class="modal-card-header">
+      <h5 class="mb-0 fw-semibold">
+        <i class="bi me-2 text-info" [ngClass]="modalMode === 'create' ? 'bi-plus-circle-fill' : 'bi-pencil-fill'"></i>
+        {{ modalMode === 'create' ? 'Nueva Tarjeta' : 'Editar Tarjeta' }}
+      </h5>
+      <button class="btn-icon-subtle" (click)="closeModal()"><i class="bi bi-x-lg"></i></button>
+    </div>
+
+    <div class="modal-card-body">
+      <div class="mb-3">
+        <label class="form-label text-light small fw-medium">Título de la tarea *</label>
+        <input
+          type="text"
+          class="form-control dark-input"
+          [(ngModel)]="formCard.title"
+          placeholder="Ej: Implementar autenticación JWT"
+          autofocus />
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label text-light small fw-medium">Descripción</label>
+        <textarea
+          class="form-control dark-input"
+          rows="3"
+          [(ngModel)]="formCard.description"
+          placeholder="Detalles técnicos, criterios de aceptación..."></textarea>
+      </div>
+
+      <div class="mb-2">
+        <label class="form-label text-light small fw-medium">Columna</label>
+        <select class="form-select dark-input" [(ngModel)]="formCard.listId">
+          <option *ngFor="let list of boardLists" [value]="list._id">{{ list.title }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="modal-card-footer">
+      <button class="btn btn-outline-secondary btn-sm px-3" (click)="closeModal()">Cancelar</button>
+      <button
+        class="btn btn-primary-glow btn-sm px-4 fw-semibold"
+        (click)="saveCard()"
+        [disabled]="!formCard.title.trim() || isSaving">
+        {{ isSaving ? 'Guardando...' : (modalMode === 'create' ? 'Crear Tarjeta' : 'Guardar Cambios') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Confirmar Eliminación -->
+<div class="modal-backdrop-custom" *ngIf="isDeleteModalOpen" (click)="closeDeleteModal()">
+  <div class="modal-card modal-sm-custom" (click)="$event.stopPropagation()">
+    <div class="modal-card-header">
+      <h5 class="mb-0 fw-semibold text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>Eliminar Tarjeta
+      </h5>
+      <button class="btn-icon-subtle" (click)="closeDeleteModal()"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="modal-card-body">
+      <p class="text-light mb-1">¿Estás seguro de eliminar esta tarjeta?</p>
+      <p class="text-secondary small mb-0"><strong>"{{ cardToDelete?.title }}"</strong> se borrará permanentemente de MongoDB.</p>
+    </div>
+    <div class="modal-card-footer">
+      <button class="btn btn-outline-secondary btn-sm px-3" (click)="closeDeleteModal()">Cancelar</button>
+      <button class="btn btn-danger btn-sm px-3 fw-semibold" (click)="confirmDelete()" [disabled]="isSaving">
+        {{ isSaving ? 'Eliminando...' : 'Sí, eliminar' }}
+      </button>
+    </div>
   </div>
 </div>

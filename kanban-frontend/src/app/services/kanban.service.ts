@@ -22,7 +22,15 @@ export class KanbanService {
     return this.http.get(`${this.apiUrl}/cards/${listId}`);
   }
 
+  createCard(data: { title: string; description: string; listId: string; position: number }): Observable<any> {
+    return this.http.post(`${this.apiUrl}/cards`, data);
+  }
+
   updateCard(cardId: string, data: any): Observable<any> {
     return this.http.put(`${this.apiUrl}/cards/${cardId}`, data);
+  }
+
+  deleteCard(cardId: string): Observable<any> {
+    return this.http.delete(`${this.apiUrl}/cards/${cardId}`);
   }
 }
