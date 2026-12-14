@@ -1,5 +1,5 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, ChangeDetectorRef, Inject, PLATFORM_ID } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { DragDropModule, CdkDragDrop, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
 import { KanbanService } from '../../services/kanban.service';
 
@@ -12,32 +12,37 @@ import { KanbanService } from '../../services/kanban.service';
 })
 export class BoardComponent implements OnInit {
   boardLists: any[] = [];
-  
-  // El ID exacto de tu tablero
-  boardId = '6add800e94d7a77722eec928'; 
+  boardId = '';
 
   constructor(
     private kanbanService: KanbanService,
-    private cdr: ChangeDetectorRef // 1. Inyectamos la herramienta para forzar el dibujo
+    private cdr: ChangeDetectorRef,
+    @Inject(PLATFORM_ID) private platformId: Object
   ) {}
 
   ngOnInit(): void {
-    this.loadBoardData();
+    if (isPlatformBrowser(this.platformId)) {
+      this.loadBoardData();
+    }
   }
 
   loadBoardData(): void {
-    this.kanbanService.getListsByBoard(this.boardId).subscribe(lists => {
-      this.boardLists = lists;
-      
-      this.cdr.detectChanges(); // 2. ¡Le ordenamos a Angular que dibuje las columnas!
-      
-      this.boardLists.forEach(list => {
-        this.kanbanService.getCardsByList(list._id).subscribe(cards => {
-          list.cards = cards; 
-          
-          this.cdr.detectChanges(); // 3. ¡Le ordenamos a Angular que dibuje las tarjetas!
+    this.kanbanService.getBoards().subscribe(boards => {
+      if (boards && boards.length > 0) {
+        this.boardId = boards[0]._id;
+
+        this.kanbanService.getListsByBoard(this.boardId).subscribe(lists => {
+          this.boardLists = lists.sort((a: any, b: any) => a.position - b.position);
+          this.cdr.detectChanges();
+
+          this.boardLists.forEach(list => {
+            this.kanbanService.getCardsByList(list._id).subscribe(cards => {
+              list.cards = cards.sort((a: any, b: any) => a.position - b.position);
+              this.cdr.detectChanges();
+            });
+          });
         });
-      });
+      }
     });
   }
 
@@ -53,8 +58,8 @@ export class BoardComponent implements OnInit {
       );
 
       const movedCard = event.container.data[event.currentIndex];
-      const newListId = event.container.id; 
-      
+      const newListId = event.container.id;
+
       const updateData = {
         listId: newListId,
         position: event.currentIndex
