@@ -6,7 +6,7 @@ import { Observable } from 'rxjs';
   providedIn: 'root'
 })
 export class KanbanService {
-  private apiUrl = '[https://kanban-api-zxz3.onrender.com/api](https://kanban-api-zxz3.onrender.com/api)';;
+  private apiUrl = 'https://kanban-api-zxz3.onrender.com/api';
 
   constructor(private http: HttpClient) { }
 
