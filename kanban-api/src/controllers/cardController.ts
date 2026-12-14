@@ -4,17 +4,22 @@ import Card from '../models/Card';
 export const createCard = async (req: Request, res: Response): Promise<void> => {
     try {
         const { title, description, listId, position } = req.body;
-        
-        const newCard = new Card({ title, description, listId, position });
+        const cardPosition = position !== undefined ? position : await Card.countDocuments({ listId });
+
+        const newCard = new Card({
+            title,
+            description: description || '',
+            listId,
+            position: cardPosition
+        });
         await newCard.save();
-        
+
         res.status(201).json(newCard);
     } catch (error) {
         res.status(500).json({ message: 'Error al crear la tarjeta', error });
     }
 };
 
-// Obtener todas las tarjetas de una lista específica
 export const getCardsByList = async (req: Request, res: Response): Promise<void> => {
     try {
         const { listId } = req.params;
@@ -25,17 +30,20 @@ export const getCardsByList = async (req: Request, res: Response): Promise<void>
     }
 };
 
-// Actualizar una tarjeta (mover de lista, cambiar posición, editar título/descripción)
 export const updateCard = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { cardId } = req.params; // Obtenemos el ID de la tarjeta desde la URL
-        const { title, description, listId, position } = req.body; // Los nuevos datos
+        const { cardId } = req.params;
+        const { title, description, listId, position } = req.body;
 
-        // findByIdAndUpdate busca la tarjeta por ID y actualiza los campos proporcionados
-        // { new: true } le dice a Mongoose que nos devuelva el documento actualizado, no el antiguo
+        const updateFields: Record<string, any> = {};
+        if (title !== undefined) updateFields['title'] = title;
+        if (description !== undefined) updateFields['description'] = description;
+        if (listId !== undefined) updateFields['listId'] = listId;
+        if (position !== undefined) updateFields['position'] = position;
+
         const updatedCard = await Card.findByIdAndUpdate(
             cardId,
-            { title, description, listId, position },
+            { $set: updateFields },
             { new: true }
         );
 
@@ -47,5 +55,21 @@ export const updateCard = async (req: Request, res: Response): Promise<void> => 
         res.status(200).json(updatedCard);
     } catch (error) {
         res.status(500).json({ message: 'Error al actualizar la tarjeta', error });
+    }
+};
+
+export const deleteCard = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { cardId } = req.params;
+        const deletedCard = await Card.findByIdAndDelete(cardId);
+
+        if (!deletedCard) {
+            res.status(404).json({ message: 'Tarjeta no encontrada' });
+            return;
+        }
+
+        res.status(200).json({ message: 'Tarjeta eliminada correctamente', id: cardId });
+    } catch (error) {
+        res.status(500).json({ message: 'Error al eliminar la tarjeta', error });
     }
 };
